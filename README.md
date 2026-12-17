@@ -60,7 +60,11 @@ teachcam/
 │   │   └── warning.mp3       # 警告音效
 │   └── model/                # Teachable Machine 匯出模型（TF.js 格式）
 └── teachcam-server/
-    ├── server.py             # Flask 推論伺服器
+    ├── server.py             # Flask 推論伺服器 + 儀表板 API
+    ├── storage.py            # SQLite 紀錄（背景寫入）
+    ├── templates/dashboard.html  # 網頁儀表板
+    ├── static/dashboard.js       # 儀表板圖表（Chart.js）
+    ├── data/                 # 執行時產生：teachcam.db、snapshots/（不納入版控）
     └── model/
         ├── keras_model.h5    # Teachable Machine 匯出模型
         └── labels.txt        # 類別標籤
@@ -122,12 +126,40 @@ npx expo start
 
 ---
 
+## 網頁儀表板
+
+伺服器啟動後，用電腦瀏覽器開啟 **http://localhost:5000/**（同網段其他裝置可用 `http://<電腦IP>:5000/`）。
+
+- **即時監控**：每支手機一張卡片，顯示最新影像、各類別機率、FPS、推論延遲與最近 60 秒機率走勢（手機以 IP 區分）
+- **歷史分析**：可選 1 小時 / 6 小時 / 24 小時 / 7 天，包含辨識幀數、警報次數等指標、各類別數量時間軸、警報次數、類別佔比、信心度分布
+- **警報紀錄**：`Without Mask` ≥ 80% 時記錄一筆（同一裝置 3 秒冷卻），並保存當下影像快照，點擊可放大
+- **匯出 CSV**：依所選範圍匯出每一幀的辨識結果（含 BOM，可直接用 Excel 開啟）
+
+所有辨識結果都存在 `teachcam-server/data/teachcam.db`（SQLite），刪除 `data/` 資料夾即可清空紀錄。
+
+警報條件可用環境變數調整：
+
+| 變數 | 預設 | 說明 |
+|------|------|------|
+| `TEACHCAM_ALERT_LABEL` | `Without Mask` | 觸發警報的類別 |
+| `TEACHCAM_ALERT_THRESHOLD` | `0.8` | 機率門檻 |
+| `TEACHCAM_ALERT_COOLDOWN` | `3` | 同一裝置的冷卻秒數 |
+
+> 圖表函式庫 Chart.js 由 CDN 載入，開啟儀表板的電腦需要能連上網路。
+
+---
+
 ## API 端點
 
 | 方法 | 路徑 | 說明 |
 |------|------|------|
 | `GET` | `/health` | 健康檢查，回傳模型名稱與類別清單 |
-| `POST` | `/predict` | 接收 base64 影像，回傳各類別信心度陣列 |
+| `POST` | `/predict` | 接收 base64 影像，回傳各類別信心度陣列（影像錯誤時回傳 400） |
+| `GET` | `/` | 網頁儀表板 |
+| `GET` | `/api/live` | 各裝置即時狀態 |
+| `GET` | `/api/stats?range=1h\|6h\|24h\|7d` | 歷史統計 |
+| `GET` | `/api/events?limit=50` | 警報紀錄 |
+| `GET` | `/api/export.csv?range=...` | 匯出 CSV |
 
 **`/predict` 請求格式**
 

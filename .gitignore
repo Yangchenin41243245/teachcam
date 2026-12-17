@@ -41,3 +41,7 @@ app-example
 # generated native folders
 /ios
 /android
+
+# teachcam-server 執行資料（SQLite、快照）
+teachcam-server/data/
+__pycache__/

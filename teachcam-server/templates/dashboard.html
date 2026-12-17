@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TeachCam 監控儀表板</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --surface-0: #111111;
+    --surface-1: #191919;
+    --surface-2: #232323;
+    --border: #2e2e2e;
+    --grid: #2a2a2a;
+    --text-primary: #efefef;
+    --text-secondary: #9c9c9c;
+    --series-1: #338ced;  /* blue   */
+    --series-2: #e76624;  /* orange */
+    --series-3: #00a888;  /* aqua   */
+    --series-4: #d28e05;
+    --series-5: #e24d8b;
+    --series-6: #0aac23;
+    --series-7: #9887ef;
+    --series-8: #eb6263;
+    --status-good: #0aac23;
+    --status-critical: #eb6263;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--surface-0); color: var(--text-primary);
+    font: 14px/1.5 system-ui, "Segoe UI", "Microsoft JhengHei", sans-serif;
+  }
+  header {
+    display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+    padding: 14px 24px; border-bottom: 1px solid var(--border); background: var(--surface-1);
+  }
+  header h1 { font-size: 18px; margin: 0; letter-spacing: .5px; }
+  header .meta { color: var(--text-secondary); font-size: 13px; }
+  header .spacer { flex: 1; }
+  main { padding: 20px 24px 40px; max-width: 1400px; margin: 0 auto; }
+  h2 { font-size: 15px; font-weight: 600; margin: 28px 0 12px; color: var(--text-primary); }
+  h2:first-child { margin-top: 0; }
+  .card {
+    background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 16px;
+  }
+  .muted { color: var(--text-secondary); }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 2px 8px;
+    border-radius: 999px; background: var(--surface-2); color: var(--text-secondary);
+  }
+  .badge.online { color: var(--text-primary); }
+
+  /* 即時裝置卡 */
+  #devices { display: grid; grid-template-columns: repeat(auto-fill, minmax(520px, 1fr)); gap: 16px; }
+  .device { display: grid; grid-template-columns: 168px 1fr; gap: 16px; }
+  .device img {
+    width: 168px; height: 168px; object-fit: cover; border-radius: 8px; background: var(--surface-2); display: block;
+  }
+  .device .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px; }
+  .device .head strong { font-size: 15px; }
+  .device .top { font-size: 22px; font-weight: 600; margin: 2px 0 10px; }
+  .device .top.alert { display: flex; align-items: center; gap: 6px; }
+  .bars { display: grid; gap: 6px; }
+  .bar-row { display: grid; grid-template-columns: 96px 1fr 48px; align-items: center; gap: 8px; font-size: 13px; }
+  .bar-track { height: 10px; background: var(--surface-2); border-radius: 4px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 0 4px 4px 0; transition: width .25s; }
+  .bar-row .val { text-align: right; font-variant-numeric: tabular-nums; }
+  .device .stats { display: flex; gap: 16px; margin-top: 10px; font-size: 12px; color: var(--text-secondary); }
+  .device .stats b { color: var(--text-primary); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .device .spark { grid-column: 1 / -1; height: 120px; position: relative; }
+  .empty { padding: 32px; text-align: center; color: var(--text-secondary); }
+
+  /* 篩選列 */
+  .toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .seg { display: inline-flex; background: var(--surface-2); border-radius: 8px; padding: 3px; }
+  .seg button {
+    border: 0; background: transparent; color: var(--text-secondary); padding: 5px 14px; border-radius: 6px;
+    cursor: pointer; font: inherit;
+  }
+  .seg button.active { background: var(--surface-1); color: var(--text-primary); box-shadow: 0 0 0 1px var(--border); }
+  .btn {
+    border: 1px solid var(--border); background: var(--surface-2); color: var(--text-primary);
+    padding: 6px 14px; border-radius: 8px; font: inherit; cursor: pointer; text-decoration: none;
+  }
+  .btn:hover { background: #2c2c2c; }
+
+  /* KPI */
+  #kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .kpi .label { font-size: 12px; color: var(--text-secondary); }
+  .kpi .value { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .kpi .value.critical { display: flex; align-items: center; gap: 6px; }
+
+  .charts { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; }
+  .charts .wide { grid-column: 1 / -1; }
+  .chart-title { font-size: 13px; font-weight: 600; margin-bottom: 2px; }
+  .chart-sub { font-size: 12px; color: var(--text-secondary); margin-bottom: 10px; }
+  .chart-box { position: relative; height: 260px; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--text-secondary); margin-bottom: 8px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+
+  /* 事件表 */
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+  th { color: var(--text-secondary); font-weight: 500; }
+  td.num { font-variant-numeric: tabular-nums; }
+  td img { width: 56px; height: 56px; object-fit: cover; border-radius: 6px; display: block; cursor: zoom-in; }
+  .warn-icon { color: var(--status-critical); }
+
+  #lightbox {
+    position: fixed; inset: 0; background: rgba(0,0,0,.8); display: none; align-items: center; justify-content: center;
+    z-index: 10; cursor: zoom-out;
+  }
+  #lightbox img { width: min(80vmin, 560px); image-rendering: auto; border-radius: 8px; }
+
+  @media (max-width: 900px) {
+    .charts { grid-template-columns: 1fr; }
+    #devices { grid-template-columns: 1fr; }
+    .device { grid-template-columns: 120px 1fr; }
+    .device img { width: 120px; height: 120px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>TeachCam 監控儀表板</h1>
+  <span class="meta" id="model-meta">載入中…</span>
+  <span class="spacer"></span>
+  <span class="badge" id="server-status"><span class="dot" style="background:var(--text-secondary)"></span>連線中</span>
+</header>
+
+<main>
+  <h2>即時監控</h2>
+  <div id="devices"><div class="card empty">尚無裝置連線。在手機 App 開始串流後，畫面會出現在這裡。</div></div>
+
+  <h2>歷史分析</h2>
+  <div class="toolbar">
+    <div class="seg" id="range-seg">
+      <button data-range="1h" class="active">1 小時</button>
+      <button data-range="6h">6 小時</button>
+      <button data-range="24h">24 小時</button>
+      <button data-range="7d">7 天</button>
+    </div>
+    <span class="spacer" style="flex:1"></span>
+    <a class="btn" id="export-btn" href="/api/export.csv?range=1h">匯出 CSV</a>
+  </div>
+
+  <div id="kpis">
+    <div class="card kpi"><div class="label">辨識幀數</div><div class="value" id="kpi-frames">–</div></div>
+    <div class="card kpi"><div class="label" id="kpi-ratio-label">未戴口罩比例</div><div class="value" id="kpi-ratio">–</div></div>
+    <div class="card kpi"><div class="label">警報次數</div><div class="value" id="kpi-events">–</div></div>
+    <div class="card kpi"><div class="label">平均信心度</div><div class="value" id="kpi-conf">–</div></div>
+    <div class="card kpi"><div class="label">平均推論延遲</div><div class="value" id="kpi-latency">–</div></div>
+  </div>
+
+  <div class="charts">
+    <div class="card wide">
+      <div class="chart-title">各類別辨識數量</div>
+      <div class="chart-sub">每個時間區間內，以最高機率類別計數</div>
+      <div class="legend" id="legend-timeline"></div>
+      <div class="chart-box"><canvas id="chart-timeline"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="chart-title">警報次數</div>
+      <div class="chart-sub" id="alerts-sub">每個時間區間</div>
+      <div class="chart-box"><canvas id="chart-alerts"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="chart-title">類別佔比</div>
+      <div class="chart-sub">所選範圍內全部幀數</div>
+      <div class="chart-box"><canvas id="chart-share"></canvas></div>
+    </div>
+    <div class="card wide">
+      <div class="chart-title">信心度分布</div>
+      <div class="chart-sub">最高類別機率的分布；低信心幀偏多代表模型可能需要重新訓練</div>
+      <div class="chart-box" style="height:200px"><canvas id="chart-hist"></canvas></div>
+    </div>
+  </div>
+
+  <h2>警報紀錄</h2>
+  <div class="card" style="padding:0 0 4px">
+    <table>
+      <thead><tr><th>快照</th><th>時間</th><th>裝置</th><th>類別</th><th>機率</th></tr></thead>
+      <tbody id="events-body"><tr><td colspan="5" class="muted" style="padding:20px">尚無警報</td></tr></tbody>
+    </table>
+  </div>
+</main>
+
+<div id="lightbox"><img alt=""></div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="{{ url_for('static', filename='dashboard.js') }}"></script>
+</body>
+</html>
